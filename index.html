@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Helicopter Duel</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f8fafc;
+      --muted: #b8c2cf;
+      --panel: rgba(8, 14, 24, 0.76);
+      --line: rgba(209, 230, 255, 0.18);
+      --hot: #ffd34d;
+      --blue: #54c7ff;
+      --red: #ff6a55;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #07111f;
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      touch-action: none;
+    }
+
+    .game {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #07111f;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .hud {
+      position: absolute;
+      inset: max(14px, env(safe-area-inset-top)) 14px auto;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .stats {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill,
+    .overlay-card,
+    .hint,
+    .touch-pad,
+    .fire {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+
+    .pill {
+      min-width: 82px;
+      border-radius: 8px;
+      padding: 8px 10px;
+      border-left: 3px solid rgba(84, 199, 255, 0.82);
+      line-height: 1;
+    }
+
+    .pill span {
+      display: block;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .pill strong {
+      font-size: 18px;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    button {
+      height: 42px;
+      min-width: 42px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(10, 21, 36, 0.82);
+      color: var(--ink);
+      font: inherit;
+      font-weight: 900;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    button:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(4, 10, 18, 0.34);
+      z-index: 4;
+    }
+
+    .overlay[hidden] {
+      display: none;
+    }
+
+    .overlay-card {
+      position: relative;
+      width: min(560px, 100%);
+      border-radius: 8px;
+      padding: 24px;
+      overflow: hidden;
+    }
+
+    .overlay-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(115deg, rgba(84, 199, 255, 0.16), transparent 40%, rgba(255, 211, 77, 0.12)),
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 13px);
+      pointer-events: none;
+    }
+
+    h1 {
+      position: relative;
+      margin: 0 0 10px;
+      font-size: clamp(38px, 8vw, 76px);
+      line-height: 0.92;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      position: relative;
+      margin: 0 0 20px;
+      color: var(--muted);
+      line-height: 1.45;
+      font-size: 15px;
+    }
+
+    .menu {
+      position: relative;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .primary {
+      min-width: 132px;
+      padding-inline: 18px;
+      background: linear-gradient(180deg, #ffe273, #f0a82b);
+      color: #231903;
+      border-color: rgba(255,255,255,0.32);
+    }
+
+    .hint {
+      position: absolute;
+      left: 50%;
+      bottom: calc(14px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      width: min(680px, calc(100vw - 28px));
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+      text-align: center;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .touch {
+      position: absolute;
+      inset: auto 16px calc(20px + env(safe-area-inset-bottom));
+      display: none;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .touch-pad {
+      position: relative;
+      width: 132px;
+      height: 132px;
+      border-radius: 50%;
+      pointer-events: auto;
+    }
+
+    .stick {
+      position: absolute;
+      left: 45px;
+      top: 45px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(84, 199, 255, 0.72);
+      box-shadow: 0 0 28px rgba(84,199,255,0.34);
+    }
+
+    .fire {
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      color: #251805;
+      background: linear-gradient(180deg, #ffe273, #ed9934);
+      font-size: 28px;
+      pointer-events: auto;
+    }
+
+    @media (max-width: 760px), (pointer: coarse) {
+      .hint {
+        display: none;
+      }
+
+      .touch {
+        display: flex;
+      }
+
+      .pill {
+        min-width: 70px;
+        padding: 7px 8px;
+      }
+
+      .pill strong {
+        font-size: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <canvas id="arena" aria-label="直升機空戰遊戲"></canvas>
+
+    <section class="hud" aria-live="polite">
+      <div class="stats">
+        <div class="pill"><span>Score</span><strong id="score">0</strong></div>
+        <div class="pill"><span>Armor</span><strong id="armor">100</strong></div>
+        <div class="pill"><span>Wave</span><strong id="wave">1</strong></div>
+        <div class="pill"><span>Combo</span><strong id="combo">x1</strong></div>
+      </div>
+      <div class="hud-actions">
+        <button id="pause" type="button" aria-label="暫停">Ⅱ</button>
+        <button id="restart" type="button" aria-label="重新開始">↻</button>
+      </div>
+    </section>
+
+    <section class="touch" aria-hidden="true">
+      <div class="touch-pad" id="pad"><div class="stick" id="stick"></div></div>
+      <button class="fire" id="touchFire" type="button" aria-label="發射">●</button>
+    </section>
+
+    <p class="hint">WASD / 方向鍵移動，Space 發射飛彈。滑鼠控制機頭方向；擊落敵機可累積 combo。</p>
+
+    <section class="overlay" id="overlay">
+      <div class="overlay-card">
+        <h1 id="title">Helicopter Duel</h1>
+        <p class="subtitle" id="subtitle">駕駛藍色攻擊直升機穿越山谷，鎖定紅色敵機、躲開彈幕，撐過越來越密集的空戰波次。</p>
+        <div class="menu">
+          <button class="primary" id="start" type="button">開始空戰</button>
+          <button id="how" type="button">操作</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const canvas = document.querySelector('#arena');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.querySelector('#score');
+    const armorEl = document.querySelector('#armor');
+    const waveEl = document.querySelector('#wave');
+    const comboEl = document.querySelector('#combo');
+    const overlay = document.querySelector('#overlay');
+    const titleEl = document.querySelector('#title');
+    const subtitleEl = document.querySelector('#subtitle');
+    const startBtn = document.querySelector('#start');
+    const howBtn = document.querySelector('#how');
+    const pauseBtn = document.querySelector('#pause');
+    const restartBtn = document.querySelector('#restart');
+    const pad = document.querySelector('#pad');
+    const stick = document.querySelector('#stick');
+    const touchFire = document.querySelector('#touchFire');
+
+    const keys = new Set();
+    const pointer = { x: 0, y: 0, active: false };
+    const touchMove = { x: 0, y: 0, active: false };
+    let last = 0;
+    let raf = 0;
+    let dpr = 1;
+
+    const state = {
+      running: false,
+      paused: false,
+      score: 0,
+      armor: 100,
+      wave: 1,
+      combo: 1,
+      comboTimer: 0,
+      spawn: 0,
+      fireHold: false,
+      shake: 0,
+      clouds: [],
+      stars: [],
+      missiles: [],
+      enemyShots: [],
+      enemies: [],
+      sparks: [],
+    };
+
+    const heli = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      rotor: 0,
+      cooldown: 0,
+      invuln: 0,
+    };
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(innerWidth * dpr);
+      canvas.height = Math.floor(innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!state.running) {
+        heli.x = innerWidth * 0.34;
+        heli.y = innerHeight * 0.55;
+      }
+      seedBackdrop();
+      draw();
+    }
+
+    function seedBackdrop() {
+      state.clouds = Array.from({ length: Math.max(12, Math.floor(innerWidth / 80)) }, (_, i) => ({
+        x: (i * 137) % innerWidth,
+        y: 62 + ((i * 83) % Math.max(160, innerHeight * 0.48)),
+        s: 0.7 + ((i * 17) % 60) / 100,
+        v: 8 + ((i * 11) % 26),
+      }));
+      state.stars = Array.from({ length: 80 }, (_, i) => ({
+        x: (i * 71) % innerWidth,
+        y: (i * 43) % Math.max(1, innerHeight * 0.55),
+        a: 0.18 + ((i * 19) % 50) / 100,
+      }));
+    }
+
+    function reset() {
+      state.running = true;
+      state.paused = false;
+      state.score = 0;
+      state.armor = 100;
+      state.wave = 1;
+      state.combo = 1;
+      state.comboTimer = 0;
+      state.spawn = 0.45;
+      state.fireHold = false;
+      state.shake = 0;
+      state.missiles = [];
+      state.enemyShots = [];
+      state.enemies = [];
+      state.sparks = [];
+      heli.x = innerWidth * 0.28;
+      heli.y = innerHeight * 0.52;
+      heli.vx = 0;
+      heli.vy = 0;
+      heli.angle = 0;
+      heli.cooldown = 0;
+      heli.invuln = 1;
+      overlay.hidden = true;
+      pauseBtn.textContent = 'Ⅱ';
+      updateHud();
+      last = performance.now();
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(loop);
+    }
+
+    function updateHud() {
+      scoreEl.textContent = state.score;
+      armorEl.textContent = Math.max(0, Math.ceil(state.armor));
+      waveEl.textContent = state.wave;
+      comboEl.textContent = `x${state.combo}`;
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.033, (now - last) / 1000 || 0);
+      last = now;
+      if (state.running && !state.paused) update(dt);
+      draw();
+      if (state.running) raf = requestAnimationFrame(loop);
+    }
+
+    function axis() {
+      let x = 0;
+      let y = 0;
+      if (keys.has('ArrowRight') || keys.has('KeyD')) x += 1;
+      if (keys.has('ArrowLeft') || keys.has('KeyA')) x -= 1;
+      if (keys.has('ArrowDown') || keys.has('KeyS')) y += 1;
+      if (keys.has('ArrowUp') || keys.has('KeyW')) y -= 1;
+      if (touchMove.active) {
+        x += touchMove.x;
+        y += touchMove.y;
+      }
+      const len = Math.hypot(x, y) || 1;
+      return { x: x / len, y: y / len, active: x !== 0 || y !== 0 };
+    }
+
+    function update(dt) {
+      const move = axis();
+      const speed = 430;
+      if (move.active) {
+        heli.vx += move.x * speed * dt;
+        heli.vy += move.y * speed * dt;
+      }
+      heli.vx *= Math.pow(0.07, dt);
+      heli.vy *= Math.pow(0.07, dt);
+      heli.x = clamp(heli.x + heli.vx * dt, 54, innerWidth - 54);
+      heli.y = clamp(heli.y + heli.vy * dt, 78, innerHeight - 70);
+      heli.rotor += dt * 28;
+      heli.cooldown = Math.max(0, heli.cooldown - dt);
+      heli.invuln = Math.max(0, heli.invuln - dt);
+
+      const target = pointer.active ? pointer : nearestEnemy() || { x: innerWidth - 80, y: heli.y };
+      heli.angle = Math.atan2(target.y - heli.y, target.x - heli.x);
+
+      if (keys.has('Space') || state.fireHold) fire();
+
+      state.spawn -= dt;
+      if (state.spawn <= 0) {
+        spawnEnemy();
+        state.spawn = Math.max(0.42, 1.35 - state.wave * 0.07);
+      }
+
+      for (const c of state.clouds) {
+        c.x -= c.v * dt;
+        if (c.x < -180) {
+          c.x = innerWidth + 120;
+          c.y = 60 + Math.random() * innerHeight * 0.46;
+        }
+      }
+
+      for (const e of state.enemies) {
+        const dx = heli.x - e.x;
+        const dy = heli.y - e.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        e.vx += (dx / dist) * e.seek * dt;
+        e.vy += (dy / dist) * e.seek * dt + Math.sin(performance.now() * 0.0018 + e.phase) * 18 * dt;
+        e.vx *= Math.pow(0.34, dt);
+        e.vy *= Math.pow(0.34, dt);
+        e.x += e.vx * dt;
+        e.y = clamp(e.y + e.vy * dt, 76, innerHeight - 78);
+        e.angle = Math.atan2(heli.y - e.y, heli.x - e.x);
+        e.rotor += dt * 24;
+        e.fire -= dt;
+        if (e.fire <= 0 && dist < 720) {
+          e.fire = 0.95 + Math.random() * 0.7 - Math.min(0.32, state.wave * 0.025);
+          enemyFire(e);
+        }
+      }
+
+      updateProjectiles(dt);
+      handleCollisions();
+      cleanup();
+      state.wave = 1 + Math.floor(state.score / 900);
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) state.combo = 1;
+      state.shake = Math.max(0, state.shake - dt * 20);
+      updateHud();
+    }
+
+    function spawnEnemy() {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const ace = state.wave >= 4 && Math.random() < Math.min(0.4, state.wave * 0.04);
+      const hp = ace ? 2 : 1;
+      const e = {
+        x: side < 0 ? -70 : innerWidth + 70,
+        y: 110 + Math.random() * (innerHeight - 220),
+        vx: side < 0 ? 90 : -90,
+        vy: 0,
+        hp,
+        maxHp: hp,
+        angle: side < 0 ? 0 : Math.PI,
+        rotor: Math.random() * Math.PI,
+        fire: 0.7 + Math.random() * 1.2,
+        seek: 48 + state.wave * 6,
+        phase: Math.random() * 9,
+        r: ace ? 28 : 24,
+        dead: false,
+      };
+      state.enemies.push(e);
+    }
+
+    function fire() {
+      if (heli.cooldown > 0 || !state.running || state.paused) return;
+      heli.cooldown = 0.16;
+      const a = heli.angle;
+      const sx = heli.x + Math.cos(a) * 32;
+      const sy = heli.y + Math.sin(a) * 32;
+      state.missiles.push({
+        x: sx,
+        y: sy,
+        vx: Math.cos(a) * 720 + heli.vx * 0.25,
+        vy: Math.sin(a) * 720 + heli.vy * 0.25,
+        life: 1.2,
+        r: 5,
+      });
+      burst(sx, sy, 5, '#ffd34d', 150);
+    }
+
+    function enemyFire(e) {
+      const a = e.angle + (Math.random() - 0.5) * 0.16;
+      state.enemyShots.push({
+        x: e.x + Math.cos(a) * 28,
+        y: e.y + Math.sin(a) * 28,
+        vx: Math.cos(a) * (260 + state.wave * 12),
+        vy: Math.sin(a) * (260 + state.wave * 12),
+        life: 2.3,
+        r: 5,
+      });
+    }
+
+    function updateProjectiles(dt) {
+      for (const m of state.missiles) {
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        m.life -= dt;
+        m.vx *= Math.pow(0.96, dt);
+        m.vy *= Math.pow(0.96, dt);
+      }
+      for (const s of state.enemyShots) {
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+      }
+      for (const p of state.sparks) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+      }
+    }
+
+    function handleCollisions() {
+      for (const m of state.missiles) {
+        for (const e of state.enemies) {
+          if (e.dead) continue;
+          if (Math.hypot(m.x - e.x, m.y - e.y) < e.r + m.r) {
+            m.life = -1;
+            e.hp -= 1;
+            burst(e.x, e.y, 18, '#ffd34d', 280);
+            if (e.hp <= 0) {
+              e.dead = true;
+              const gained = 140 * state.combo + (e.maxHp > 1 ? 80 : 0);
+              state.score += gained;
+              state.combo = Math.min(9, state.combo + 1);
+              state.comboTimer = 2.4;
+              state.shake = 5;
+              burst(e.x, e.y, 34, '#ff6a55', 360);
+            }
+          }
+        }
+      }
+
+      if (heli.invuln <= 0) {
+        for (const s of state.enemyShots) {
+          if (Math.hypot(s.x - heli.x, s.y - heli.y) < 28 + s.r) {
+            s.life = -1;
+            damage(10);
+            burst(heli.x, heli.y, 24, '#54c7ff', 260);
+          }
+        }
+        for (const e of state.enemies) {
+          if (!e.dead && Math.hypot(e.x - heli.x, e.y - heli.y) < e.r + 27) {
+            e.dead = true;
+            damage(22);
+            burst((e.x + heli.x) / 2, (e.y + heli.y) / 2, 36, '#ffeb99', 380);
+          }
+        }
+      }
+    }
+
+    function damage(amount) {
+      state.armor -= amount;
+      heli.invuln = 0.45;
+      state.combo = 1;
+      state.comboTimer = 0;
+      state.shake = 10;
+      if (state.armor <= 0) endGame();
+    }
+
+    function cleanup() {
+      state.missiles = state.missiles.filter(m => m.life > 0 && inBounds(m.x, m.y, 90));
+      state.enemyShots = state.enemyShots.filter(s => s.life > 0 && inBounds(s.x, s.y, 120));
+      state.enemies = state.enemies.filter(e => !e.dead && inBounds(e.x, e.y, 140));
+      state.sparks = state.sparks.filter(p => p.life > 0);
+    }
+
+    function nearestEnemy() {
+      let best = null;
+      let dist = Infinity;
+      for (const e of state.enemies) {
+        const d = Math.hypot(e.x - heli.x, e.y - heli.y);
+        if (d < dist) {
+          best = e;
+          dist = d;
+        }
+      }
+      return best;
+    }
+
+    function draw() {
+      const sx = state.shake ? (Math.random() - 0.5) * state.shake : 0;
+      const sy = state.shake ? (Math.random() - 0.5) * state.shake : 0;
+      ctx.save();
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      ctx.translate(sx, sy);
+      drawSky();
+      drawTerrain();
+      for (const m of state.missiles) drawMissile(m, '#ffd34d');
+      for (const s of state.enemyShots) drawShot(s);
+      for (const e of state.enemies) drawHeli(e.x, e.y, e.angle, e.rotor, e.maxHp > 1 ? '#ff875f' : '#ff5d4d', '#38110f', false, e.hp / e.maxHp);
+      drawHeli(heli.x, heli.y, heli.angle, heli.rotor, '#54c7ff', '#06273c', true, state.armor / 100);
+      for (const p of state.sparks) drawSpark(p);
+      ctx.restore();
+    }
+
+    function drawSky() {
+      const g = ctx.createLinearGradient(0, 0, 0, innerHeight);
+      g.addColorStop(0, '#08111f');
+      g.addColorStop(0.45, '#12355b');
+      g.addColorStop(1, '#1d4a5e');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, innerWidth, innerHeight);
+
+      for (const star of state.stars) {
+        ctx.globalAlpha = star.a;
+        ctx.fillStyle = '#dff6ff';
+        ctx.fillRect(star.x, star.y, 1.6, 1.6);
+      }
+      ctx.globalAlpha = 1;
+
+      for (const c of state.clouds) drawCloud(c);
+    }
+
+    function drawCloud(c) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(c.s, c.s);
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = '#d7f2ff';
+      blob(-42, 4, 44, 18);
+      blob(-8, -6, 54, 24);
+      blob(38, 6, 42, 17);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+
+    function blob(x, y, w, h) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawTerrain() {
+      ctx.save();
+      const base = innerHeight - 92;
+      ctx.fillStyle = '#162d31';
+      ctx.beginPath();
+      ctx.moveTo(0, innerHeight);
+      for (let x = 0; x <= innerWidth + 80; x += 80) {
+        const y = base + Math.sin(x * 0.012) * 22 + Math.cos(x * 0.027) * 14;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(innerWidth, innerHeight);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#0e2026';
+      ctx.beginPath();
+      ctx.moveTo(0, innerHeight);
+      for (let x = 0; x <= innerWidth + 80; x += 64) {
+        ctx.lineTo(x, base + 36 + Math.sin(x * 0.018 + 2) * 18);
+      }
+      ctx.lineTo(innerWidth, innerHeight);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHeli(x, y, angle, rotor, body, dark, player, ratio) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+
+      ctx.save();
+      ctx.rotate(rotor);
+      ctx.strokeStyle = player ? 'rgba(190,245,255,0.75)' : 'rgba(255,225,205,0.68)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-44, 0);
+      ctx.lineTo(44, 0);
+      ctx.moveTo(0, -44);
+      ctx.lineTo(0, 44);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = dark;
+      roundRect(-12, -5, -56, 10, 5);
+      ctx.fill();
+      ctx.fillRect(-68, -14, 10, 28);
+
+      ctx.fillStyle = body;
+      roundRect(-29, -17, 62, 34, 18);
+      ctx.fill();
+      ctx.fillStyle = player ? '#d9fbff' : '#ffe2ce';
+      ctx.globalAlpha = 0.72;
+      roundRect(10, -11, 21, 22, 10);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-12, 20);
+      ctx.lineTo(-28, 31);
+      ctx.lineTo(24, 31);
+      ctx.moveTo(-12, -20);
+      ctx.lineTo(-28, -31);
+      ctx.lineTo(24, -31);
+      ctx.stroke();
+
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(x, y - 42);
+      ctx.fillStyle = 'rgba(0,0,0,0.36)';
+      roundRect(-28, -4, 56, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = ratio > 0.35 ? '#54c7ff' : '#ff6a55';
+      roundRect(-28, -4, 56 * clamp(ratio, 0, 1), 8, 4);
+      ctx.fill();
+      ctx.restore();
+
+      if (player && heli.invuln > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.3 + Math.sin(performance.now() * 0.04) * 0.18;
+        ctx.strokeStyle = '#dffbff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, 39, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawMissile(m, color) {
+      const a = Math.atan2(m.vy, m.vx);
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(a);
+      ctx.fillStyle = color;
+      roundRect(-12, -3, 24, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,128,65,0.7)';
+      ctx.beginPath();
+      ctx.moveTo(-13, 0);
+      ctx.lineTo(-30, -8);
+      ctx.lineTo(-24, 0);
+      ctx.lineTo(-30, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawShot(s) {
+      ctx.save();
+      ctx.fillStyle = '#ff6a55';
+      ctx.shadowColor = '#ff6a55';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawSpark(p) {
+      ctx.save();
+      ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function burst(x, y, count, color, power) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = 30 + Math.random() * power;
+        const life = 0.32 + Math.random() * 0.38;
+        state.sparks.push({
+          x,
+          y,
+          vx: Math.cos(a) * v,
+          vy: Math.sin(a) * v,
+          life,
+          max: life,
+          size: 2 + Math.random() * 4,
+          color,
+        });
+      }
+    }
+
+    function roundRect(x, y, w, h, r) {
+      const right = x + w;
+      const bottom = y + h;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(right - r, y);
+      ctx.quadraticCurveTo(right, y, right, y + r);
+      ctx.lineTo(right, bottom - r);
+      ctx.quadraticCurveTo(right, bottom, right - r, bottom);
+      ctx.lineTo(x + r, bottom);
+      ctx.quadraticCurveTo(x, bottom, x, bottom - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function inBounds(x, y, padSize) {
+      return x > -padSize && x < innerWidth + padSize && y > -padSize && y < innerHeight + padSize;
+    }
+
+    function endGame() {
+      state.running = false;
+      cancelAnimationFrame(raf);
+      titleEl.textContent = '任務結束';
+      subtitleEl.textContent = `分數 ${state.score}，抵達第 ${state.wave} 波。按再玩一次重新升空。`;
+      startBtn.textContent = '再玩一次';
+      overlay.hidden = false;
+      updateHud();
+    }
+
+    window.addEventListener('resize', resize);
+    window.addEventListener('keydown', event => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) {
+        event.preventDefault();
+      }
+      keys.add(event.code);
+      if (event.code === 'Space') fire();
+    }, { passive: false });
+    window.addEventListener('keyup', event => keys.delete(event.code));
+    window.addEventListener('gesturestart', event => event.preventDefault(), { passive: false });
+
+    canvas.addEventListener('pointermove', event => {
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      pointer.active = true;
+    });
+    canvas.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      pointer.active = true;
+      fire();
+    }, { passive: false });
+
+    pad.addEventListener('pointerdown', startPad, { passive: false });
+    pad.addEventListener('pointermove', movePad, { passive: false });
+    pad.addEventListener('pointerup', endPad, { passive: false });
+    pad.addEventListener('pointercancel', endPad, { passive: false });
+    touchFire.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      state.fireHold = true;
+      fire();
+    }, { passive: false });
+    touchFire.addEventListener('pointerup', event => {
+      event.preventDefault();
+      state.fireHold = false;
+    }, { passive: false });
+    touchFire.addEventListener('pointercancel', () => state.fireHold = false);
+
+    function startPad(event) {
+      event.preventDefault();
+      pad.setPointerCapture(event.pointerId);
+      touchMove.active = true;
+      movePad(event);
+    }
+
+    function movePad(event) {
+      if (!touchMove.active) return;
+      event.preventDefault();
+      const rect = pad.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = event.clientX - cx;
+      const dy = event.clientY - cy;
+      const len = Math.min(46, Math.hypot(dx, dy));
+      const a = Math.atan2(dy, dx);
+      touchMove.x = Math.cos(a) * (len / 46);
+      touchMove.y = Math.sin(a) * (len / 46);
+      stick.style.transform = `translate(${Math.cos(a) * len}px, ${Math.sin(a) * len}px)`;
+    }
+
+    function endPad(event) {
+      event.preventDefault();
+      touchMove.active = false;
+      touchMove.x = 0;
+      touchMove.y = 0;
+      stick.style.transform = 'translate(0, 0)';
+    }
+
+    startBtn.addEventListener('click', reset);
+    restartBtn.addEventListener('click', reset);
+    howBtn.addEventListener('click', () => {
+      subtitleEl.textContent = '電腦：WASD / 方向鍵移動，Space 發射。手機：左下虛擬搖桿移動，右下按鈕開火。藍色是你，紅色是敵機。';
+    });
+    pauseBtn.addEventListener('click', () => {
+      if (!state.running) return;
+      state.paused = !state.paused;
+      pauseBtn.textContent = state.paused ? '▶' : 'Ⅱ';
+      if (!state.paused) {
+        last = performance.now();
+        raf = requestAnimationFrame(loop);
+      }
+    });
+
+    resize();
+  </script>
+</body>
+</html>
